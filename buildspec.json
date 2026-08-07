@@ -33,13 +33,13 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "com.example.plugintemplate-for-obs"
+            "bundleId": "com.jingyu.live-login"
         }
     },
-    "name": "plugintemplate-for-obs",
-    "displayName": "Plugin Template for OBS",
+    "name": "jingyu-live-login",
+    "displayName": "鲸屿直播登录",
     "version": "1.0.0",
-    "author": "Your Name Here",
+    "author": "Jingyu",
     "website": "https://example.com",
     "email": "me@example.com"
 }

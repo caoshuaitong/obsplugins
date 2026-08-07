@@ -4,8 +4,8 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCO
 
 project(${_name} VERSION ${_version})
 
-option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" OFF)
-option(ENABLE_QT "Use Qt functionality" OFF)
+option(ENABLE_FRONTEND_API "Use obs-frontend-api for UI functionality" ON)
+option(ENABLE_QT "Use Qt functionality" ON)
 
 include(compilerconfig)
 include(defaults)
@@ -34,6 +34,33 @@ if(ENABLE_QT)
   )
 endif()
 
-target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/plugin-main.c)
+find_package(CURL REQUIRED)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE CURL::libcurl)
+
+target_sources(
+  ${CMAKE_PROJECT_NAME}
+  PRIVATE
+    src/plugin-main.cpp
+    src/login-dialog.cpp
+    src/login-dialog.hpp
+    src/stream-settings.cpp
+    src/stream-settings.hpp
+    src/login-api.cpp
+    src/login-api.hpp
+    src/web-panel.cpp
+    src/web-panel.hpp
+)
+
+if(OS_WINDOWS)
+  set(WEBVIEW2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/build/native")
+  target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${WEBVIEW2_ROOT}/include")
+  target_link_libraries(
+    ${CMAKE_PROJECT_NAME}
+    PRIVATE
+      "${WEBVIEW2_ROOT}/x64/WebView2LoaderStatic.lib"
+      version
+      WindowsApp
+  )
+endif()
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

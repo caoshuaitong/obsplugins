@@ -63,16 +63,28 @@ function(_setup_obs_studio)
   endif()
 
   message(STATUS "Configure ${label} (${arch})")
+  # Reuse parent dependency archives so nested OBS configure does not re-download.
+  file(MAKE_DIRECTORY "${dependencies_dir}/${_obs_destination}/.deps")
+  foreach(_dep_zip IN ITEMS
+      "windows-deps-2025-07-11-x64.zip"
+      "windows-deps-qt6-2025-07-11-x64.zip")
+    if(EXISTS "${dependencies_dir}/${_dep_zip}"
+       AND NOT EXISTS "${dependencies_dir}/${_obs_destination}/.deps/${_dep_zip}")
+      file(COPY "${dependencies_dir}/${_dep_zip}"
+           DESTINATION "${dependencies_dir}/${_obs_destination}/.deps")
+    endif()
+  endforeach()
+
   execute_process(
     COMMAND
       "${CMAKE_COMMAND}" -S "${dependencies_dir}/${_obs_destination}" -B
       "${dependencies_dir}/${_obs_destination}/build_${arch}" -G ${_cmake_generator} "${_cmake_arch}"
       -DOBS_CMAKE_VERSION:STRING=3.0.0 -DENABLE_PLUGINS:BOOL=OFF -DENABLE_FRONTEND:BOOL=OFF
-      -DOBS_VERSION_OVERRIDE:STRING=${_obs_version} "-DCMAKE_PREFIX_PATH='${CMAKE_PREFIX_PATH}'" ${_is_fresh}
+      -DENABLE_BROWSER:BOOL=OFF -DENABLE_UI:BOOL=OFF -DOBS_SKIP_CHILD_ARCHITECTURE:BOOL=ON
+      -DOBS_VERSION_OVERRIDE:STRING=${_obs_version} "-DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}" ${_is_fresh}
       ${_cmake_extra}
     RESULT_VARIABLE _process_result
     COMMAND_ERROR_IS_FATAL ANY
-    OUTPUT_QUIET
   )
   message(STATUS "Configure ${label} (${arch}) - done")
 
