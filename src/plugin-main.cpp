@@ -1,5 +1,5 @@
 /*
-鲸屿直播登录插件
+鲸域直播登录插件
 Automatically configures OBS RTMP server URL and stream key after login.
 */
 
