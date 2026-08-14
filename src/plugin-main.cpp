@@ -4,6 +4,7 @@ Automatically configures OBS RTMP server URL and stream key after login.
 */
 
 #include "login-dialog.hpp"
+#include "web-panel.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -11,6 +12,7 @@ Automatically configures OBS RTMP server URL and stream key after login.
 
 #include <QAction>
 #include <QMainWindow>
+#include <QMessageBox>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
@@ -36,6 +38,20 @@ static void show_login_dialog()
 	dialog.exec();
 }
 
+static void show_chat_room_window()
+{
+	if (WebPanelWindow::hasLastUrl()) {
+		WebPanelWindow::reopenLast();
+		return;
+	}
+
+	QMainWindow *main_window =
+		static_cast<QMainWindow *>(obs_frontend_get_main_window());
+	QMessageBox::information(
+		main_window, QString::fromUtf8(obs_module_text("WebPanel.Title")),
+		QString::fromUtf8(obs_module_text("WebPanel.NeedLoginFirst")));
+}
+
 static void on_frontend_event(enum obs_frontend_event event, void *)
 {
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING)
@@ -46,9 +62,13 @@ bool obs_module_load(void)
 {
 	obs_log(LOG_INFO, "plugin loaded successfully (version %s)", PLUGIN_VERSION);
 
-	QAction *action = static_cast<QAction *>(
+	QAction *login_action = static_cast<QAction *>(
 		obs_frontend_add_tools_menu_qaction(obs_module_text("ToolsMenu.Login")));
-	QObject::connect(action, &QAction::triggered, show_login_dialog);
+	QObject::connect(login_action, &QAction::triggered, show_login_dialog);
+
+	QAction *chat_action = static_cast<QAction *>(
+		obs_frontend_add_tools_menu_qaction(obs_module_text("ToolsMenu.OpenChatRoom")));
+	QObject::connect(chat_action, &QAction::triggered, show_chat_room_window);
 
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
 	return true;

@@ -114,7 +114,6 @@ void LoginDialog::onLoginClicked()
 		return;
 	}
 
-	WebPanelWindow::open(QStringLiteral("https://www.baidu.com/"),
-			     parentWidget() ? parentWidget() : this);
+	WebPanelWindow::open(QString::fromStdString(build_chat_room_url(result)));
 	accept();
 }

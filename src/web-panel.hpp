@@ -4,24 +4,35 @@
 #include <QString>
 
 /**
- * Fixed-size panel that hosts an Edge WebView2 control.
+ * Independent top-level panel that hosts an Edge WebView2 control.
+ * Not owned by the OBS main window, so min/max/close are independent.
  */
 class WebPanelWindow : public QWidget {
 	Q_OBJECT
 
 public:
-	explicit WebPanelWindow(const QString &url, QWidget *parent = nullptr);
+	explicit WebPanelWindow(const QString &url);
 	~WebPanelWindow() override;
 
-	static void open(const QString &url, QWidget *parent = nullptr);
+	/** Open (or focus/navigate) the chat-room window. */
+	static void open(const QString &url);
+
+	/** Reopen the last chat-room URL if available. */
+	static void reopenLast();
+
+	static bool hasLastUrl();
+	static QString lastUrl();
 
 protected:
 	void showEvent(QShowEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
+	void closeEvent(QCloseEvent *event) override;
 
 private:
 	void initWebView();
 	void resizeWebView();
+	void releaseWebView();
+	void navigateToCurrentUrl();
 
 	QString url_;
 	bool initializing_ = false;

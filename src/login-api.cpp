@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
+#include <QUrl>
 
 #include <curl/curl.h>
 
@@ -133,6 +134,7 @@ LoginResult fetch_stream_credentials(const LoginRequest &request)
 
 	const QJsonObject data = root.value(QStringLiteral("data")).toObject();
 	const QJsonObject url_obj = data.value(QStringLiteral("url")).toObject();
+	const QJsonObject im_result = data.value(QStringLiteral("imResult")).toObject();
 	const QString push_url = url_obj.value(QStringLiteral("pushUrl")).toString().trimmed();
 	if (push_url.isEmpty()) {
 		result.error_message = obs_module_text("LoginDialog.Error.EmptyPushUrl");
@@ -144,8 +146,39 @@ LoginResult fetch_stream_credentials(const LoginRequest &request)
 		return result;
 	}
 
+	result.uid = im_result.value(QStringLiteral("uid")).toString().trimmed().toStdString();
+	result.gatekey =
+		im_result.value(QStringLiteral("gatekey")).toString().trimmed().toStdString();
+	result.gateaddr =
+		im_result.value(QStringLiteral("gateaddr")).toString().trimmed().toStdString();
+	result.nickname = request.nickname;
+
+	if (result.uid.empty() || result.gatekey.empty() || result.gateaddr.empty()) {
+		result.error_message = obs_module_text("LoginDialog.Error.MissingImInfo");
+		return result;
+	}
+
 	result.push_url = push_url.toStdString();
 	result.success = true;
-	blog(LOG_INFO, "[jingyu-live-login] login ok, server=%s", result.server.c_str());
+	blog(LOG_INFO, "[jingyu-live-login] login ok, server=%s uid=%s", result.server.c_str(),
+	     result.uid.c_str());
 	return result;
+}
+
+std::string build_chat_room_url(const LoginResult &result)
+{
+	const auto encode = [](const QString &value) {
+		return QString::fromUtf8(QUrl::toPercentEncoding(value));
+	};
+
+	const QString uid = QString::fromStdString(result.uid);
+	const QString gatekey = encode(QString::fromStdString(result.gatekey));
+	const QString gateaddr = encode(QString::fromStdString(result.gateaddr));
+	const QString nickname = encode(QString::fromStdString(result.nickname));
+
+	const QString url =
+		QStringLiteral("http://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?") +
+		QStringLiteral("uid=") + uid + QStringLiteral("&gatekey=") + gatekey +
+		QStringLiteral("&gateaddr=") + gateaddr + QStringLiteral("&nickname=") + nickname;
+	return url.toStdString();
 }
