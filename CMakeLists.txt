@@ -47,11 +47,12 @@ target_sources(
     src/stream-settings.hpp
     src/login-api.cpp
     src/login-api.hpp
-    src/web-panel.cpp
+    src/web-panel-common.cpp
     src/web-panel.hpp
 )
 
 if(OS_WINDOWS)
+  target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/web-panel-win.cpp)
   set(WEBVIEW2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/build/native")
   target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${WEBVIEW2_ROOT}/include")
   target_link_libraries(
@@ -61,6 +62,25 @@ if(OS_WINDOWS)
       version
       WindowsApp
   )
+elseif(OS_MACOS)
+  target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/web-panel-mac.mm)
+  set_source_files_properties(src/web-panel-mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_link_libraries(
+    ${CMAKE_PROJECT_NAME}
+    PRIVATE
+      "-framework Cocoa"
+      "-framework WebKit"
+  )
 endif()
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+if(OS_MACOS)
+  set_target_properties(
+    ${CMAKE_PROJECT_NAME}
+    PROPERTIES
+      XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE NO
+      XCODE_ATTRIBUTE_INFOPLIST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/macos/resources/Info.plist"
+      XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
+  )
+endif()

@@ -4,7 +4,9 @@
 #include <QString>
 
 /**
- * Independent top-level panel that hosts an Edge WebView2 control.
+ * Independent top-level browser panel.
+ * Windows: Edge WebView2
+ * macOS: WKWebView
  * Not owned by the OBS main window, so min/max/close are independent.
  */
 class WebPanelWindow : public QWidget {
@@ -22,6 +24,7 @@ public:
 
 	static bool hasLastUrl();
 	static QString lastUrl();
+	static WebPanelWindow *instance();
 
 protected:
 	void showEvent(QShowEvent *event) override;
@@ -36,5 +39,5 @@ private:
 
 	QString url_;
 	bool initializing_ = false;
-	void *controller_ = nullptr; /* ICoreWebView2Controller* */
+	void *native_webview_ = nullptr; /* platform webview handle */
 };
