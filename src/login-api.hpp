@@ -27,6 +27,6 @@ LoginResult fetch_stream_credentials(const LoginRequest &request);
 
 /**
  * Build chat-room URL:
- * http://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...
+ * https://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...
  */
 std::string build_chat_room_url(const LoginResult &result);

@@ -177,7 +177,7 @@ std::string build_chat_room_url(const LoginResult &result)
 	const QString nickname = encode(QString::fromStdString(result.nickname));
 
 	const QString url =
-		QStringLiteral("http://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?") +
+		QStringLiteral("https://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?") +
 		QStringLiteral("uid=") + uid + QStringLiteral("&gatekey=") + gatekey +
 		QStringLiteral("&gateaddr=") + gateaddr + QStringLiteral("&nickname=") + nickname;
 	return url.toStdString();

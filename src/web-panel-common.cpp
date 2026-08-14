@@ -48,17 +48,26 @@ void WebPanelWindow::open(const QString &url)
 
 	if (g_web_panel) {
 		g_web_panel->url_ = url;
+#ifdef __APPLE__
+		g_web_panel->initWebView();
+		g_web_panel->navigateToCurrentUrl();
+#else
 		g_web_panel->show();
 		g_web_panel->raise();
 		g_web_panel->activateWindow();
 		g_web_panel->navigateToCurrentUrl();
+#endif
 		return;
 	}
 
 	g_web_panel = new WebPanelWindow(url);
+#ifdef __APPLE__
+	g_web_panel->initWebView();
+#else
 	g_web_panel->show();
 	g_web_panel->raise();
 	g_web_panel->activateWindow();
+#endif
 }
 
 void WebPanelWindow::reopenLast()

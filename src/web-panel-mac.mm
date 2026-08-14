@@ -5,29 +5,270 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+@interface JingyuWebPanelController : NSObject <WKNavigationDelegate, WKUIDelegate, NSWindowDelegate>
+@property (nonatomic, strong) NSWindow *window;
+@property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, assign) WebPanelWindow *owner;
+- (void)showWithTitle:(NSString *)title size:(NSSize)size;
+- (void)loadURLString:(NSString *)urlString;
+- (void)orderFront;
+@end
+
+@implementation JingyuWebPanelController
+
+- (void)showWithTitle:(NSString *)title size:(NSSize)size
+{
+	if (self.window) {
+		self.window.title = title ?: @"";
+		[self orderFront];
+		return;
+	}
+
+	const NSRect frame = NSMakeRect(0, 0, size.width > 0 ? size.width : 400,
+					size.height > 0 ? size.height : 800);
+	NSWindow *window =
+		[[NSWindow alloc] initWithContentRect:frame
+					    styleMask:(NSWindowStyleMaskTitled |
+						       NSWindowStyleMaskClosable |
+						       NSWindowStyleMaskMiniaturizable |
+						       NSWindowStyleMaskResizable)
+					      backing:NSBackingStoreBuffered
+						defer:NO];
+	window.releasedWhenClosed = NO;
+	window.title = title ?: @"";
+	window.minSize = NSMakeSize(320, 480);
+	window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace |
+				    NSWindowCollectionBehaviorFullScreenPrimary;
+	window.delegate = self;
+
+	WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+	config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+	config.preferences.javaScriptCanOpenWindowsAutomatically = YES;
+	config.suppressesIncrementalRendering = NO;
+
+	if (@available(macOS 11.0, *)) {
+		WKWebpagePreferences *prefs = [[WKWebpagePreferences alloc] init];
+		prefs.allowsContentJavaScript = YES;
+		config.defaultWebpagePreferences = prefs;
+	}
+
+	WKWebView *webView = [[WKWebView alloc] initWithFrame:window.contentView.bounds
+						configuration:config];
+	webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	webView.navigationDelegate = self;
+	webView.UIDelegate = self;
+	webView.customUserAgent =
+		@"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+		@"AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+	if (@available(macOS 13.3, *)) {
+		webView.inspectable = YES;
+	}
+
+	window.contentView = webView;
+	self.window = window;
+	self.webView = webView;
+	[window center];
+	[self orderFront];
+}
+
+- (void)orderFront
+{
+	[NSApp activateIgnoringOtherApps:YES];
+	[self.window makeKeyAndOrderFront:nil];
+}
+
+- (NSURL *)httpsURLFromString:(NSString *)urlString
+{
+	NSURL *url = [NSURL URLWithString:urlString];
+	if (!url)
+		return nil;
+	if ([url.scheme.lowercaseString isEqualToString:@"http"]) {
+		NSURLComponents *parts = [NSURLComponents componentsWithURL:url
+						    resolvingAgainstBaseURL:NO];
+		parts.scheme = @"https";
+		return parts.URL ?: url;
+	}
+	return url;
+}
+
+- (void)loadURLString:(NSString *)urlString
+{
+	if (!self.webView || urlString.length == 0)
+		return;
+
+	NSURL *url = [self httpsURLFromString:urlString];
+	if (!url) {
+		url = [NSURL URLWithString:urlString];
+	}
+	if (!url) {
+		blog(LOG_ERROR, "[jingyu-live-login] invalid chat room url");
+		return;
+	}
+
+	blog(LOG_INFO, "[jingyu-live-login] loading chat room: %s",
+	     url.absoluteString.UTF8String);
+	NSURLRequest *request = [NSURLRequest requestWithURL:url
+						 cachePolicy:NSURLRequestUseProtocolCachePolicy
+					     timeoutInterval:30.0];
+	[self.webView loadRequest:request];
+	[self orderFront];
+}
+
+- (void)showLoadError:(NSError *)error
+{
+	NSString *message = error.localizedDescription ?: @"Unknown error";
+	NSString *html = [NSString
+		stringWithFormat:
+			@"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+			 @"<meta name='viewport' content='width=device-width,initial-scale=1'>"
+			 @"<style>body{font-family:-apple-system,sans-serif;padding:24px;color:#333}"
+			 @"h3{margin:0 0 12px}code{word-break:break-all}</style></head>"
+			 @"<body><h3>网页加载失败</h3><p>%@</p>"
+			 @"<p>可在 OBS 日志中搜索 jingyu-live-login 查看详情。</p></body></html>",
+			message];
+	[self.webView loadHTMLString:html baseURL:nil];
+}
+
+#pragma mark - WKNavigationDelegate
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation
+      withError:(NSError *)error
+{
+	UNUSED_PARAMETER(webView);
+	UNUSED_PARAMETER(navigation);
+	if (error.code == NSURLErrorCancelled)
+		return;
+	blog(LOG_ERROR, "[jingyu-live-login] webview load failed: %s",
+	     error.localizedDescription.UTF8String ?: "");
+	[self showLoadError:error];
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation
+      withError:(NSError *)error
+{
+	UNUSED_PARAMETER(webView);
+	UNUSED_PARAMETER(navigation);
+	if (error.code == NSURLErrorCancelled)
+		return;
+	blog(LOG_ERROR, "[jingyu-live-login] webview navigation failed: %s",
+	     error.localizedDescription.UTF8String ?: "");
+	[self showLoadError:error];
+}
+
+- (void)webView:(WKWebView *)webView
+	didReceiveAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge
+	completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completionHandler
+{
+	UNUSED_PARAMETER(webView);
+	SecTrustRef trust = challenge.protectionSpace.serverTrust;
+	if (trust) {
+		completionHandler(NSURLSessionAuthChallengeUseCredential,
+				  [NSURLCredential credentialForTrust:trust]);
+		return;
+	}
+	completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, nil);
+}
+
+- (void)webView:(WKWebView *)webView
+	decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
+	decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler
+{
+	UNUSED_PARAMETER(webView);
+	NSURL *url = navigationAction.request.URL;
+	if ([url.scheme isEqualToString:@"http"] && navigationAction.targetFrame.mainFrame) {
+		NSURL *httpsURL = [self httpsURLFromString:url.absoluteString];
+		if (httpsURL && ![httpsURL.absoluteString isEqualToString:url.absoluteString]) {
+			decisionHandler(WKNavigationActionPolicyCancel);
+			[self.webView loadRequest:[NSURLRequest requestWithURL:httpsURL]];
+			return;
+		}
+	}
+	decisionHandler(WKNavigationActionPolicyAllow);
+}
+
+- (WKWebView *)webView:(WKWebView *)webView
+	createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+		  forNavigationAction:(WKNavigationAction *)navigationAction
+		       windowFeatures:(WKWindowFeatures *)windowFeatures
+{
+	UNUSED_PARAMETER(configuration);
+	UNUSED_PARAMETER(windowFeatures);
+	if (!navigationAction.targetFrame.isMainFrame && navigationAction.request.URL)
+		[webView loadRequest:navigationAction.request];
+	return nil;
+}
+
+#pragma mark - WKUIDelegate
+
+- (void)webView:(WKWebView *)webView
+	runJavaScriptAlertPanelWithMessage:(NSString *)message
+			  initiatedByFrame:(WKFrameInfo *)frame
+			 completionHandler:(void (^)(void))completionHandler
+{
+	UNUSED_PARAMETER(webView);
+	UNUSED_PARAMETER(frame);
+	NSAlert *alert = [[NSAlert alloc] init];
+	alert.messageText = self.window.title ?: @"";
+	alert.informativeText = message ?: @"";
+	[alert beginSheetModalForWindow:self.window
+		      completionHandler:^(NSModalResponse) {
+			      completionHandler();
+		      }];
+}
+
+- (void)webView:(WKWebView *)webView
+	runJavaScriptConfirmPanelWithMessage:(NSString *)message
+			    initiatedByFrame:(WKFrameInfo *)frame
+			   completionHandler:(void (^)(BOOL))completionHandler
+{
+	UNUSED_PARAMETER(webView);
+	UNUSED_PARAMETER(frame);
+	NSAlert *alert = [[NSAlert alloc] init];
+	alert.messageText = self.window.title ?: @"";
+	alert.informativeText = message ?: @"";
+	[alert addButtonWithTitle:@"OK"];
+	[alert addButtonWithTitle:@"Cancel"];
+	[alert beginSheetModalForWindow:self.window
+		      completionHandler:^(NSModalResponse result) {
+			      completionHandler(result == NSAlertFirstButtonReturn);
+		      }];
+}
+
+#pragma mark - NSWindowDelegate
+
+- (void)windowWillClose:(NSNotification *)notification
+{
+	UNUSED_PARAMETER(notification);
+	WebPanelWindow *owner = self.owner;
+	self.owner = nil;
+	if (owner)
+		owner->close();
+}
+
+@end
+
 void WebPanelWindow::releaseWebView()
 {
 	if (!native_webview_)
 		return;
 
-	WKWebView *webView = (__bridge_transfer WKWebView *)native_webview_;
+	JingyuWebPanelController *controller =
+		(__bridge_transfer JingyuWebPanelController *)native_webview_;
 	native_webview_ = nullptr;
 	initializing_ = false;
-	[webView removeFromSuperview];
-	webView = nil;
+
+	controller.owner = nil;
+	controller.window.delegate = nil;
+	controller.webView.navigationDelegate = nil;
+	controller.webView.UIDelegate = nil;
+	[controller.window close];
+	controller.webView = nil;
+	controller.window = nil;
 }
 
 void WebPanelWindow::resizeWebView()
 {
-	if (!native_webview_)
-		return;
-
-	WKWebView *webView = (__bridge WKWebView *)native_webview_;
-	NSView *parent = [webView superview];
-	if (!parent)
-		return;
-
-	webView.frame = parent.bounds;
+	/* Native NSWindow contentView resizes with the window. */
 }
 
 void WebPanelWindow::navigateToCurrentUrl()
@@ -35,50 +276,38 @@ void WebPanelWindow::navigateToCurrentUrl()
 	if (!native_webview_ || url_.isEmpty())
 		return;
 
-	WKWebView *webView = (__bridge WKWebView *)native_webview_;
-	NSString *urlString =
-		[[NSString alloc] initWithBytes:url_.toUtf8().constData()
-					 length:static_cast<NSUInteger>(url_.toUtf8().size())
-				       encoding:NSUTF8StringEncoding];
-	NSURL *nsurl = [NSURL URLWithString:urlString];
-	if (!nsurl) {
-		blog(LOG_ERROR, "[jingyu-live-login] invalid chat room url");
-		return;
-	}
-
-	NSURLRequest *request = [NSURLRequest requestWithURL:nsurl];
-	[webView loadRequest:request];
+	JingyuWebPanelController *controller =
+		(__bridge JingyuWebPanelController *)native_webview_;
+	const QByteArray utf8 = url_.toUtf8();
+	NSString *urlString = [[NSString alloc] initWithBytes:utf8.constData()
+						       length:static_cast<NSUInteger>(utf8.size())
+						     encoding:NSUTF8StringEncoding];
+	[controller loadURLString:urlString];
 }
 
 void WebPanelWindow::initWebView()
 {
-	if (native_webview_ || initializing_)
+	if (native_webview_) {
+		navigateToCurrentUrl();
+		return;
+	}
+	if (initializing_)
 		return;
 
 	initializing_ = true;
 
-	/* Ensure native NSView exists before embedding WKWebView. */
-	winId();
-	NSView *parentView = (__bridge NSView *)reinterpret_cast<void *>(winId());
-	if (!parentView) {
-		blog(LOG_ERROR, "[jingyu-live-login] failed to get NSView for web panel");
-		initializing_ = false;
-		return;
-	}
+	JingyuWebPanelController *controller = [[JingyuWebPanelController alloc] init];
+	controller.owner = this;
 
-	WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
-	WKWebpagePreferences *prefs = [[WKWebpagePreferences alloc] init];
-	if (@available(macOS 11.0, *)) {
-		prefs.allowsContentJavaScript = YES;
-		config.defaultWebpagePreferences = prefs;
-	}
+	const QByteArray titleUtf8 =
+		windowTitle().toUtf8();
+	NSString *title = [[NSString alloc] initWithBytes:titleUtf8.constData()
+						   length:static_cast<NSUInteger>(titleUtf8.size())
+						 encoding:NSUTF8StringEncoding];
+	[controller showWithTitle:title size:NSMakeSize(width() > 0 ? width() : 400,
+							height() > 0 ? height() : 800)];
 
-	WKWebView *webView = [[WKWebView alloc] initWithFrame:parentView.bounds
-						configuration:config];
-	webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-	[parentView addSubview:webView];
-
-	native_webview_ = (__bridge_retained void *)webView;
+	native_webview_ = (__bridge_retained void *)controller;
 	initializing_ = false;
 	navigateToCurrentUrl();
 }
