@@ -185,7 +185,7 @@ std::string build_chat_room_url(const LoginResult &result)
 	const QString user_sig = encode(QString::fromStdString(result.user_sig));
 
 	const QString url =
-		QStringLiteral("http://localhost:5173/#/pages/chatRoom/chatRoom?") +
+		QStringLiteral("https://anchor-chat.jiyuen.cn/#/pages/chatRoom/chatRoom?") +
 		QStringLiteral("uid=") + uid + QStringLiteral("&gatekey=") + gatekey +
 		QStringLiteral("&gateaddr=") + gateaddr + QStringLiteral("&nickname=") + nickname +
 		QStringLiteral("&roomId=") + room_id + QStringLiteral("&sdkAppId=") + sdk_app_id +

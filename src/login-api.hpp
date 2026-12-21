@@ -30,6 +30,6 @@ LoginResult fetch_stream_credentials(const LoginRequest &request);
 
 /**
  * Build chat-room URL:
- * http://localhost:5173/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...&roomId=...&sdkAppId=...&userSig=...
+ * https://anchor-chat.jiyuen.cn/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...&roomId=...&sdkAppId=...&userSig=...
  */
 std::string build_chat_room_url(const LoginResult &result);
