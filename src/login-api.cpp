@@ -152,6 +152,11 @@ LoginResult fetch_stream_credentials(const LoginRequest &request)
 	result.gateaddr =
 		im_result.value(QStringLiteral("gateaddr")).toString().trimmed().toStdString();
 	result.nickname = request.nickname;
+	result.room_id = request.room_id;
+	result.sdk_app_id =
+		im_result.value(QStringLiteral("rtcAppid")).toString().trimmed().toStdString();
+	result.user_sig =
+		im_result.value(QStringLiteral("rtcUserSign")).toString().trimmed().toStdString();
 
 	if (result.uid.empty() || result.gatekey.empty() || result.gateaddr.empty()) {
 		result.error_message = obs_module_text("LoginDialog.Error.MissingImInfo");
@@ -168,17 +173,22 @@ LoginResult fetch_stream_credentials(const LoginRequest &request)
 std::string build_chat_room_url(const LoginResult &result)
 {
 	const auto encode = [](const QString &value) {
-		return QString::fromUtf8(QUrl::toPercentEncoding(value));
+		return QString::fromUtf8(QUrl::toPercentEncoding(value, "!*'()"));
 	};
 
 	const QString uid = QString::fromStdString(result.uid);
 	const QString gatekey = encode(QString::fromStdString(result.gatekey));
 	const QString gateaddr = encode(QString::fromStdString(result.gateaddr));
 	const QString nickname = encode(QString::fromStdString(result.nickname));
+	const QString room_id = QString::fromStdString(result.room_id);
+	const QString sdk_app_id = QString::fromStdString(result.sdk_app_id);
+	const QString user_sig = encode(QString::fromStdString(result.user_sig));
 
 	const QString url =
-		QStringLiteral("https://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?") +
+		QStringLiteral("http://localhost:5173/#/pages/chatRoom/chatRoom?") +
 		QStringLiteral("uid=") + uid + QStringLiteral("&gatekey=") + gatekey +
-		QStringLiteral("&gateaddr=") + gateaddr + QStringLiteral("&nickname=") + nickname;
+		QStringLiteral("&gateaddr=") + gateaddr + QStringLiteral("&nickname=") + nickname +
+		QStringLiteral("&roomId=") + room_id + QStringLiteral("&sdkAppId=") + sdk_app_id +
+		QStringLiteral("&userSig=") + user_sig;
 	return url.toStdString();
 }

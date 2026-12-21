@@ -18,6 +18,9 @@ struct LoginResult {
 	std::string gatekey;
 	std::string gateaddr;
 	std::string nickname;
+	std::string room_id;
+	std::string sdk_app_id;
+	std::string user_sig;
 };
 
 /**
@@ -27,6 +30,6 @@ LoginResult fetch_stream_credentials(const LoginRequest &request);
 
 /**
  * Build chat-room URL:
- * https://wx.jiyuen.cn/newlive/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...
+ * http://localhost:5173/#/pages/chatRoom/chatRoom?uid=...&gatekey=...&gateaddr=...&nickname=...&roomId=...&sdkAppId=...&userSig=...
  */
 std::string build_chat_room_url(const LoginResult &result);

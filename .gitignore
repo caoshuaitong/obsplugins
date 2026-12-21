@@ -7,7 +7,9 @@
 !/cmake
 !/data
 !/src
+!/installer
 !/third_party
+!/build-windows.bat
 !.clang-format
 !.gersemirc
 !.gitattributes
