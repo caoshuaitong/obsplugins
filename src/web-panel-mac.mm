@@ -8,18 +8,29 @@
 @interface JingyuWebPanelController : NSObject <WKNavigationDelegate, WKUIDelegate, NSWindowDelegate>
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) NSButton *pinButton;
 @property (nonatomic, assign) WebPanelWindow *owner;
-- (void)showWithTitle:(NSString *)title size:(NSSize)size;
+- (void)showWithTitle:(NSString *)title
+	      pinTitle:(NSString *)pinTitle
+		pinTip:(NSString *)pinTip
+		  size:(NSSize)size
+	   alwaysOnTop:(BOOL)alwaysOnTop;
 - (void)loadURLString:(NSString *)urlString;
 - (void)orderFront;
+- (void)setAlwaysOnTop:(BOOL)alwaysOnTop;
 @end
 
 @implementation JingyuWebPanelController
 
-- (void)showWithTitle:(NSString *)title size:(NSSize)size
+- (void)showWithTitle:(NSString *)title
+	      pinTitle:(NSString *)pinTitle
+		pinTip:(NSString *)pinTip
+		  size:(NSSize)size
+	   alwaysOnTop:(BOOL)alwaysOnTop
 {
 	if (self.window) {
 		self.window.title = title ?: @"";
+		[self setAlwaysOnTop:alwaysOnTop];
 		[self orderFront];
 		return;
 	}
@@ -41,6 +52,23 @@
 				    NSWindowCollectionBehaviorFullScreenPrimary;
 	window.delegate = self;
 
+	NSView *content = [[NSView alloc] initWithFrame:frame];
+	const CGFloat barHeight = 28.0;
+	NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, frame.size.height - barHeight,
+							       frame.size.width, barHeight)];
+	bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+	bar.wantsLayer = YES;
+	bar.layer.backgroundColor = [[NSColor windowBackgroundColor] CGColor];
+
+	NSButton *pinButton = [NSButton checkboxWithTitle:pinTitle ?: @"Always on Top"
+						  target:self
+						  action:@selector(togglePin:)];
+	pinButton.frame = NSMakeRect(8, 4, frame.size.width - 16, 20);
+	pinButton.autoresizingMask = NSViewWidthSizable;
+	pinButton.toolTip = pinTip ?: @"";
+	pinButton.state = alwaysOnTop ? NSControlStateValueOn : NSControlStateValueOff;
+	[bar addSubview:pinButton];
+
 	WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
 	config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
 	config.preferences.javaScriptCanOpenWindowsAutomatically = YES;
@@ -52,8 +80,10 @@
 		config.defaultWebpagePreferences = prefs;
 	}
 
-	WKWebView *webView = [[WKWebView alloc] initWithFrame:window.contentView.bounds
-						configuration:config];
+	WKWebView *webView =
+		[[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width,
+							    frame.size.height - barHeight)
+				   configuration:config];
 	webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	webView.navigationDelegate = self;
 	webView.UIDelegate = self;
@@ -64,11 +94,33 @@
 		webView.inspectable = YES;
 	}
 
-	window.contentView = webView;
+	[content addSubview:webView];
+	[content addSubview:bar];
+	window.contentView = content;
 	self.window = window;
 	self.webView = webView;
+	self.pinButton = pinButton;
+	[self setAlwaysOnTop:alwaysOnTop];
 	[window center];
 	[self orderFront];
+}
+
+- (void)togglePin:(NSButton *)sender
+{
+	const BOOL enabled = sender.state == NSControlStateValueOn;
+	WebPanelWindow *owner = self.owner;
+	if (owner)
+		owner->setAlwaysOnTopFromNative(enabled);
+	else
+		[self setAlwaysOnTop:enabled];
+}
+
+- (void)setAlwaysOnTop:(BOOL)alwaysOnTop
+{
+	if (self.pinButton)
+		self.pinButton.state = alwaysOnTop ? NSControlStateValueOn : NSControlStateValueOff;
+	if (self.window)
+		self.window.level = alwaysOnTop ? NSFloatingWindowLevel : NSNormalWindowLevel;
 }
 
 - (void)orderFront
@@ -247,6 +299,16 @@
 
 @end
 
+void WebPanelWindow::applyAlwaysOnTop()
+{
+	if (!native_webview_)
+		return;
+
+	JingyuWebPanelController *controller =
+		(__bridge JingyuWebPanelController *)native_webview_;
+	[controller setAlwaysOnTop:always_on_top_ ? YES : NO];
+}
+
 void WebPanelWindow::releaseWebView()
 {
 	if (!native_webview_)
@@ -299,15 +361,31 @@ void WebPanelWindow::initWebView()
 	JingyuWebPanelController *controller = [[JingyuWebPanelController alloc] init];
 	controller.owner = this;
 
-	const QByteArray titleUtf8 =
-		windowTitle().toUtf8();
+	const QByteArray titleUtf8 = windowTitle().toUtf8();
 	NSString *title = [[NSString alloc] initWithBytes:titleUtf8.constData()
 						   length:static_cast<NSUInteger>(titleUtf8.size())
 						 encoding:NSUTF8StringEncoding];
-	[controller showWithTitle:title size:NSMakeSize(width() > 0 ? width() : 400,
-							height() > 0 ? height() : 800)];
+	const QByteArray pinTitleUtf8 =
+		QByteArray(obs_module_text("WebPanel.AlwaysOnTop"));
+	NSString *pinTitle =
+		[[NSString alloc] initWithBytes:pinTitleUtf8.constData()
+					 length:static_cast<NSUInteger>(pinTitleUtf8.size())
+				       encoding:NSUTF8StringEncoding];
+	const QByteArray pinTipUtf8 =
+		QByteArray(obs_module_text("WebPanel.AlwaysOnTop.Tip"));
+	NSString *pinTip =
+		[[NSString alloc] initWithBytes:pinTipUtf8.constData()
+					 length:static_cast<NSUInteger>(pinTipUtf8.size())
+				       encoding:NSUTF8StringEncoding];
+	[controller showWithTitle:title
+			 pinTitle:pinTitle
+			   pinTip:pinTip
+			     size:NSMakeSize(width() > 0 ? width() : 400,
+					     height() > 0 ? height() : 800)
+		      alwaysOnTop:always_on_top_ ? YES : NO];
 
 	native_webview_ = (__bridge_retained void *)controller;
 	initializing_ = false;
+	applyAlwaysOnTop();
 	navigateToCurrentUrl();
 }

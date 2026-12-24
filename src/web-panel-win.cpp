@@ -7,6 +7,7 @@
 
 #include <WebView2.h>
 
+#include <cmath>
 #include <string>
 
 using Microsoft::WRL::Callback;
@@ -41,16 +42,34 @@ void WebPanelWindow::releaseWebView()
 	initializing_ = false;
 }
 
+void WebPanelWindow::applyAlwaysOnTop()
+{
+	HWND hwnd = reinterpret_cast<HWND>(winId());
+	if (!hwnd)
+		return;
+
+	SetWindowPos(hwnd, always_on_top_ ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+		     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void WebPanelWindow::resizeWebView()
 {
 	if (!native_webview_)
 		return;
 
+	/* WebView2 Bounds are physical pixels. Qt width()/height() are logical
+	 * pixels, so on 125%/150% DPI the page would leave a gap in the window. */
 	RECT bounds{};
-	bounds.left = 0;
-	bounds.top = 0;
-	bounds.right = width();
-	bounds.bottom = height();
+	QWidget *host = web_host_ ? web_host_ : this;
+	HWND hwnd = reinterpret_cast<HWND>(host->winId());
+	if (!hwnd || !GetClientRect(hwnd, &bounds) || bounds.right <= 0 || bounds.bottom <= 0) {
+		const qreal scale = host->devicePixelRatioF();
+		bounds.left = 0;
+		bounds.top = 0;
+		bounds.right = static_cast<LONG>(std::lround(host->width() * scale));
+		bounds.bottom = static_cast<LONG>(std::lround(host->height() * scale));
+	}
+
 	static_cast<ICoreWebView2Controller *>(native_webview_)->put_Bounds(bounds);
 }
 
@@ -71,7 +90,8 @@ void WebPanelWindow::initWebView()
 		return;
 
 	initializing_ = true;
-	HWND hwnd = reinterpret_cast<HWND>(winId());
+	QWidget *host = web_host_ ? web_host_ : this;
+	HWND hwnd = reinterpret_cast<HWND>(host->winId());
 	const std::wstring data_folder = user_data_folder();
 	const std::wstring target_url = to_wide(url_);
 

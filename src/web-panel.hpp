@@ -3,6 +3,8 @@
 #include <QWidget>
 #include <QString>
 
+class QCheckBox;
+
 /**
  * Independent top-level browser panel.
  * Windows: Edge WebView2
@@ -26,12 +28,18 @@ public:
 	static QString lastUrl();
 	static WebPanelWindow *instance();
 
+	bool alwaysOnTop() const { return always_on_top_; }
+	void setAlwaysOnTopFromNative(bool enabled);
+
 protected:
 	void showEvent(QShowEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	void closeEvent(QCloseEvent *event) override;
 
 private:
+	void setupChrome();
+	void setAlwaysOnTop(bool enabled);
+	void applyAlwaysOnTop();
 	void initWebView();
 	void resizeWebView();
 	void releaseWebView();
@@ -39,5 +47,8 @@ private:
 
 	QString url_;
 	bool initializing_ = false;
+	bool always_on_top_ = false;
 	void *native_webview_ = nullptr; /* platform webview handle */
+	QWidget *web_host_ = nullptr;
+	QCheckBox *pin_checkbox_ = nullptr;
 };
