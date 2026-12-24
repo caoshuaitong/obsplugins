@@ -52,22 +52,33 @@
 				    NSWindowCollectionBehaviorFullScreenPrimary;
 	window.delegate = self;
 
-	NSView *content = [[NSView alloc] initWithFrame:frame];
-	const CGFloat barHeight = 28.0;
-	NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, frame.size.height - barHeight,
-							       frame.size.width, barHeight)];
-	bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-	bar.wantsLayer = YES;
-	bar.layer.backgroundColor = [[NSColor windowBackgroundColor] CGColor];
+	NSString *pinSvg =
+		@"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'>"
+		 @"<path fill='#D0D0D0' d='M43.072 974.72l380.864-301.952 151.936 161.6c0 0 63.424 17.28 67.328-30.72l-3.904-163.584 225.088-259.648 98.048-5.696c0 0 76.928-15.488 21.184-82.752l-275.072-276.928c0 0-74.944-9.6-69.248 59.584l0 75.008L383.552 367.104 225.856 376.64c0 0-57.728 19.2-36.608 69.248l148.16 146.176L43.072 974.72 43.072 974.72z'/>"
+		 @"</svg>";
+	NSImage *pinImage =
+		[[NSImage alloc] initWithData:[pinSvg dataUsingEncoding:NSUTF8StringEncoding]];
+	pinImage.size = NSMakeSize(16, 16);
+	if (@available(macOS 10.14, *)) {
+		pinImage.template = YES;
+	}
 
-	NSButton *pinButton = [NSButton checkboxWithTitle:pinTitle ?: @"Always on Top"
-						  target:self
-						  action:@selector(togglePin:)];
-	pinButton.frame = NSMakeRect(8, 4, frame.size.width - 16, 20);
-	pinButton.autoresizingMask = NSViewWidthSizable;
-	pinButton.toolTip = pinTip ?: @"";
+	NSButton *pinButton = [NSButton buttonWithTitle:@""
+						target:self
+						action:@selector(togglePin:)];
+	[pinButton setButtonType:NSButtonTypePushOnPushOff];
+	pinButton.bordered = NO;
+	pinButton.image = pinImage;
+	pinButton.imagePosition = NSImageOnly;
+	pinButton.toolTip = pinTip.length > 0 ? pinTip : (pinTitle ?: @"Always on Top");
 	pinButton.state = alwaysOnTop ? NSControlStateValueOn : NSControlStateValueOff;
-	[bar addSubview:pinButton];
+	pinButton.frame = NSMakeRect(0, 0, 28, 22);
+
+	NSTitlebarAccessoryViewController *accessory =
+		[[NSTitlebarAccessoryViewController alloc] init];
+	accessory.layoutAttribute = NSLayoutAttributeRight;
+	accessory.view = pinButton;
+	[window addTitlebarAccessoryViewController:accessory];
 
 	WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
 	config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
@@ -80,10 +91,8 @@
 		config.defaultWebpagePreferences = prefs;
 	}
 
-	WKWebView *webView =
-		[[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width,
-							    frame.size.height - barHeight)
-				   configuration:config];
+	WKWebView *webView = [[WKWebView alloc] initWithFrame:window.contentView.bounds
+					       configuration:config];
 	webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	webView.navigationDelegate = self;
 	webView.UIDelegate = self;
@@ -94,9 +103,7 @@
 		webView.inspectable = YES;
 	}
 
-	[content addSubview:webView];
-	[content addSubview:bar];
-	window.contentView = content;
+	window.contentView = webView;
 	self.window = window;
 	self.webView = webView;
 	self.pinButton = pinButton;
@@ -117,8 +124,13 @@
 
 - (void)setAlwaysOnTop:(BOOL)alwaysOnTop
 {
-	if (self.pinButton)
+	if (self.pinButton) {
 		self.pinButton.state = alwaysOnTop ? NSControlStateValueOn : NSControlStateValueOff;
+		if (@available(macOS 10.14, *)) {
+			self.pinButton.contentTintColor =
+				alwaysOnTop ? [NSColor systemBlueColor] : [NSColor secondaryLabelColor];
+		}
+	}
 	if (self.window)
 		self.window.level = alwaysOnTop ? NSFloatingWindowLevel : NSNormalWindowLevel;
 }
@@ -298,6 +310,21 @@
 }
 
 @end
+
+void WebPanelWindow::applyFramelessChrome()
+{
+	/* macOS keeps the native title bar and traffic-light buttons. */
+}
+
+bool WebPanelWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+	return QWidget::nativeEvent(eventType, message, result);
+}
+
+void WebPanelWindow::raiseChrome()
+{
+	/* Native macOS title bar already hosts the pin button. */
+}
 
 void WebPanelWindow::applyAlwaysOnTop()
 {

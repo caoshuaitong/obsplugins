@@ -3,7 +3,8 @@
 #include <QWidget>
 #include <QString>
 
-class QCheckBox;
+class QLabel;
+class QPushButton;
 
 /**
  * Independent top-level browser panel.
@@ -30,16 +31,22 @@ public:
 
 	bool alwaysOnTop() const { return always_on_top_; }
 	void setAlwaysOnTopFromNative(bool enabled);
+	void toggleMaximize();
+	void updateCaptionButtons();
 
 protected:
 	void showEvent(QShowEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	void closeEvent(QCloseEvent *event) override;
+	void changeEvent(QEvent *event) override;
+	bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 
 private:
 	void setupChrome();
 	void setAlwaysOnTop(bool enabled);
 	void applyAlwaysOnTop();
+	void applyFramelessChrome();
+	void raiseChrome();
 	void initWebView();
 	void resizeWebView();
 	void releaseWebView();
@@ -49,6 +56,11 @@ private:
 	bool initializing_ = false;
 	bool always_on_top_ = false;
 	void *native_webview_ = nullptr; /* platform webview handle */
+	QWidget *toolbar_ = nullptr;
 	QWidget *web_host_ = nullptr;
-	QCheckBox *pin_checkbox_ = nullptr;
+	QLabel *title_label_ = nullptr;
+	QPushButton *pin_button_ = nullptr;
+	QPushButton *min_button_ = nullptr;
+	QPushButton *max_button_ = nullptr;
+	QPushButton *close_button_ = nullptr;
 };

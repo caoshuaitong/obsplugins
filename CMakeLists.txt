@@ -61,6 +61,7 @@ if(OS_WINDOWS)
       "${WEBVIEW2_ROOT}/x64/WebView2LoaderStatic.lib"
       version
       WindowsApp
+      dwmapi
   )
 elseif(OS_MACOS)
   target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/web-panel-mac.mm)
